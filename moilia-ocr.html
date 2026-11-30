@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moilia OCR · transcription tool</title>
+<style>
+:root{--blue:#3f86bd;--red:#e00;--g1:#f4f4f4;--g3:#b1b1b1;--g4:#727272;--ink:#333;--paw:#5b7a2a;--bg:#fff}
+@media(prefers-color-scheme:dark){:root{--g1:#222;--g3:#555;--g4:#aaa;--ink:#eee;--bg:#161616}}
+*{box-sizing:border-box}
+body{font:16px/1.45 Georgia,serif;color:var(--ink);margin:0;background:var(--bg)}
+header{padding:.5rem 1rem;border-bottom:5px solid var(--blue);box-shadow:0 9px 0 var(--red);margin-bottom:14px}
+h1{font-size:1.1rem;margin:0}
+main{display:grid;grid-template-columns:var(--src,30%) minmax(0,1fr);gap:1rem;padding:0 1rem 2rem;max-width:1900px;margin:auto}
+@media(max-width:900px){main{grid-template-columns:1fr}.stick{position:static!important;max-height:none!important}}
+.stick{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto}
+section{background:var(--g1);padding:.7rem;border-top:4px solid #c2dcee;margin-bottom:.8rem}
+h2{font-size:.95rem;margin:0 0 .4rem;color:var(--g4)}
+label{display:block;font-size:.82rem;color:var(--g4);margin-top:.4rem}
+label.i{display:inline-flex;gap:.25rem;align-items:center;margin:0}
+input,textarea,select,button{font:inherit;color:inherit;background:transparent;border:1px solid var(--g3);padding:.25rem .45rem;max-width:100%}
+input[type=text],textarea{width:100%}
+textarea{min-height:70px}
+button{cursor:pointer;background:var(--blue);color:#fff;border:0;padding:.35rem .8rem;margin:.2rem .2rem 0 0}
+button.alt{background:var(--paw)} button.ghost{background:none;color:var(--blue);border:1px solid var(--blue)}
+button:disabled{opacity:.5}
+.row{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
+#stage{border:2px dashed var(--g3);min-height:120px;overflow:auto;max-height:min(58vh,calc(100vh - 190px))}
+#stage.drag{border-color:var(--blue)}
+#wrap{position:relative;width:100%}
+#wrap canvas{display:block;width:100%;height:auto}
+#cv{cursor:crosshair}
+#ov{position:absolute;left:0;top:0;pointer-events:none}
+video{width:100%;max-height:30vh;background:#000;margin:.3rem 0}
+#strip{display:flex;flex-direction:column;gap:4px;margin:.4rem 0;max-height:34vh;overflow:auto;background:#fff;padding:4px;border:1px solid var(--g3)}
+#strip:empty{display:none}
+#strip img{max-width:100%;height:auto;border-left:4px solid var(--blue)} #strip img.en{border-left-color:var(--paw)}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+#out,#outEn{font-size:1.15rem;min-height:240px;resize:vertical}
+input[type=file]{font-size:.8rem}
+#pal button{padding:.1rem .45rem;margin:2px 2px 0 0;font-size:1.05rem}
+#odd{color:var(--red);font-size:.9rem;margin-top:.3rem}
+.para{display:grid;grid-template-columns:1fr 1fr auto;gap:.4rem;margin-top:.4rem;border-top:1px solid var(--g3);padding-top:.4rem}
+.para textarea{min-height:140px;font-size:.95rem}.seg2{display:grid;grid-template-columns:5rem 1fr 1fr auto;gap:.4rem;margin-top:.4rem;border-top:1px solid var(--g3);padding-top:.4rem}.seg2 textarea{min-height:60px;font-size:.95rem}.para small{text-align:center;color:var(--g4)}.para>div{display:flex;flex-direction:column}.para button{padding:.2rem .5rem}
+small{color:var(--g4)} progress{width:100%}
+button.ghost.on{background:var(--blue);color:#fff}
+#tagChips{margin-top:.3rem}.tg{display:flex;flex-wrap:wrap;gap:3px;align-items:center;margin:.2rem 0}
+.tg button{margin:0;padding:.05rem .55rem;font-size:.85rem}.tg .cat{font-weight:700;border-style:dashed}.tg .val.on{background:var(--blue);color:#fff}
+#tagMg.on{background:var(--red);border-color:var(--red)}
+.lrow{display:grid;grid-template-columns:5.5rem 1fr 1fr 5.4rem;gap:.35rem;margin-top:.3rem;align-items:start}
+.lrow.br{border-top:3px solid var(--blue);padding-top:.45rem;margin-top:.8rem}
+.lrow textarea{field-sizing:content;min-height:2.3rem;font-size:.95rem;resize:vertical}
+.lrow .m input{width:100%;margin-bottom:.2rem;font-size:.8rem;padding:.1rem .3rem}
+.lrow .b{display:flex;flex-wrap:wrap;gap:2px;align-items:center}.lrow .b button{padding:.1rem .4rem;margin:0;font-size:.8rem}.lrow .b small{width:100%}
+#pvPanel{display:none;position:fixed;top:0;right:0;bottom:0;width:min(440px,42vw);overflow:auto;padding:.8rem 1rem 2rem;background:var(--bg);border-left:5px solid var(--blue);z-index:40}
+body.pv #pvPanel{display:block}body.pv{padding-right:min(440px,42vw)}
+@media(max-width:900px){body.pv{padding-right:0}#pvPanel{width:100%}}
+#pvHead h2{font-size:1.25rem;color:var(--ink);margin:.1rem 0 .3rem}.pvtag{display:inline-block;font-size:.78rem;border:1px solid var(--g3);color:var(--g4);padding:0 .4rem;margin:0 .25rem .25rem 0}
+#pvEmb:empty{display:none}#pvEmb{aspect-ratio:16/9;margin:.5rem 0;background:#000}#pvEmb iframe{width:100%;height:100%;border:0}
+.pvpager{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;margin:.7rem 0 .4rem;border-bottom:3px solid #c2dcee;padding-bottom:.4rem}.pvpager b{color:var(--g4);min-width:4rem;text-align:center}
+#pvLines .ln{font-size:1.1rem;line-height:1.6;cursor:pointer;padding:.05rem 0 .05rem 2.5rem;text-indent:-2.5rem}
+#pvLines .no{display:inline-block;width:2rem;margin-right:.5rem;text-align:right;font-size:.68rem;color:var(--g3);user-select:none}
+#pvLines .en{display:none;text-indent:0;color:var(--g4);font-style:italic;font-size:1rem;line-height:1.45;margin-bottom:.3rem}
+#pvLines.pshow .en,#pvLines .ln.sel .en{display:block}#pvLines .tc{font-size:.78rem;margin-right:.3rem}
+</style>
+</head>
+<body>
+<header style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap"><h1 style="flex:1">Moilia · OCR transcription tool</h1><button id="preview" title="Show the sample you are editing in a side panel, as it will look on the site">Preview ▸</button></header>
+<aside id="pvPanel"><div id="pvHead"></div><div id="pvEmb" class="embed"></div><div id="pvPager" class="pvpager"></div><div id="pvLines"></div><small class="hint">Click a line to see its English. This is a live view of what you are editing, as the site will show it.</small></aside>
+<main>
+
+<!-- LEFT: source stays in view while you edit -->
+<div class="stick">
+  <section>
+    <h2>Source <small>— paste (Ctrl/Cmd+V), drop or choose an image</small></h2>
+    <div class="row">
+      <input type="file" id="imgFile" accept="image/*">
+      <input type="file" id="vidFile" accept="video/*" title="downloaded video">
+      <label class="i">zoom <input type="range" id="zoom" min="40" max="300" value="100"></label>
+      <label class="i">panel width <input type="range" id="srcw" min="18" max="55" value="30"></label>
+    </div>
+    <video id="vid" controls hidden></video>
+    <button id="grab" class="alt" hidden>Grab current frame</button>
+    <div id="stage"><div id="wrap"><canvas id="cv" width="1" height="1"></canvas><canvas id="ov" width="1" height="1"></canvas></div></div>
+    <small>Drag a box over the <b style="color:#e00">French</b>; hold <b>Shift</b> and drag a second box over the <b style="color:#3f86bd">English</b>. With both drawn, the pair is added as lines automatically. For video, the boxes stay put when you grab the next frame (button, or press <b>G</b>), so each new caption is one click.</small>
+  </section>
+</div>
+
+<!-- RIGHT: workbench -->
+<div>
+  <section>
+    <h2>Workbench</h2>
+    <div class="row">
+      <label class="i"><input type="checkbox" id="auto" checked> read as soon as I release the mouse</label>
+      <label class="i"><input type="checkbox" id="pairAuto"> auto mode (one caption per frame): keep boxes on each new frame, read both and add the pair</label>
+      <label class="i">fill: <input type="radio" name="tgt" id="tgtFr" checked> Français <input type="radio" name="tgt" id="tgtEn"> English</label>
+      <button id="go">Read selection</button>
+      <button id="undo" class="ghost" disabled>↶ Undo last piece</button>
+    </div>
+    <progress id="prog" value="0" max="1" hidden></progress><small id="st"></small>
+    <div id="strip" title="Pieces read so far for this paragraph"></div>
+    <div class="duo">
+      <div><label>Français — one line per row</label><textarea id="out" lang="fr" spellcheck="false"></textarea></div>
+      <div><label>English — one line per row</label><textarea id="outEn" lang="en"></textarea></div>
+    </div>
+    <small id="cnt"></small>
+    <div id="odd" hidden>Odd characters: <b id="oddList"></b> <button id="cleanOdd" class="ghost">Remove them</button></div>
+    <div id="slip" hidden style="color:#b36b00;font-size:.9rem;margin-top:.3rem">Check these (possible OCR slips): <b id="slipList"></b> <button id="fixSlips" class="ghost">Fix common slips</button></div>
+    <div class="row" style="margin-top:.4rem">
+      <button id="joinBtn" class="ghost" title="Put the most recently read piece back onto the end of the previous line">⤴ Join last piece to previous line</button>
+      <button id="splitBtn" class="ghost" title="one line per sentence / dialogue turn">✂ Split into lines</button>
+    </div>
+    <div class="row" style="margin-top:.4rem">
+      <input type="text" id="sp" placeholder="speaker (optional)" style="width:11rem">
+      <input type="text" id="t" placeholder="m:ss for ⏱" title="time of the current still: filled when you grab a video frame, and stamped on the first line of every add from this still" style="width:6rem;color:#000;background:#fff">
+      <label class="i"><input type="checkbox" id="newgrp"> new song / section starts here (this add only)</label>
+      <button id="addLines">Add lines ✓</button>
+      <button id="addLinesT" class="alt" title="Adds the lines and stamps the first one with the time in the box (or the video's current time if the box is empty)">Add lines with timestamp ⏱</button>
+    </div>
+    <small>Every read starts on a new line, already split at sentences and dialogue turns. In the boxes, Enter splits a line and Backspace at the start of a line joins it up. Speaker applies to all lines you add. The time box holds the time of the current still (filled when you grab a video frame) and is stamped on the first line of every add from that still, so several French/English parts from one frame all get its time; ⏱ does the same using the video’s current time if the box is empty. Paragraph breaks only happen when you tick “new song / section”.</small>
+  </section>
+
+  <details><summary><b>Reading &amp; auto-fix settings</b></summary>
+  <section>
+    <div class="row">
+      <select id="lang" style="width:auto"><option value="fra">French</option><option value="fra+eng">French + English</option><option value="eng">English</option></select>
+      <label class="i"><input type="checkbox" id="best" checked> accurate model (bigger first download)</label>
+      <label class="i">block type <select id="psm"><option value="6">paragraph</option><option value="7">one line</option><option value="3">auto/page</option></select></label>
+      <label class="i">reading splits into <select id="lm"><option value="prose">lines at sentences (prose)</option><option value="verse">lines as printed (songs, verse)</option></select></label>
+      <label class="i">enlarge <select id="scale"><option>1</option><option>2</option><option selected>3</option></select>×</label>
+      <label class="i"><input type="checkbox" id="bin"> black &amp; white</label>
+      <label class="i"><input type="checkbox" id="fixslip" checked> repair dialect slips (<code>'l</code> <code>i'</code> <code>J'</code>→<code>P'</code> <code>I'm</code>→<code>Pm</code> …)</label>
+      <label class="i"><input type="checkbox" id="simp" checked> simplify punctuation (curly quotes, dashes, … → plain)</label>
+    </div>
+    <label>Your own auto-fixes, one per line: <code>wrong => right</code>, or a pattern <code>/regex/ => right</code> (use $1 for groups)</label>
+    <textarea id="fixes" spellcheck="false" placeholder="rnoi => moi&#10;1'y => l'y&#10;|a => la"></textarea>
+    <div class="row">Quick add: <input type="text" id="fxA" placeholder="wrong" style="width:8rem"> → <input type="text" id="fxB" placeholder="right" style="width:8rem">
+      <button id="fxAdd">Add fix &amp; apply now</button><button id="fxApply" class="ghost">Re-apply fixes to boxes</button></div>
+  </section></details>
+
+  <section>
+    <h2>Sample</h2>
+    <div class="row"><input type="search" id="pickQ" placeholder="Find a sample: title, place, year, speaker…" style="flex:1;min-width:0"><small id="pickN"></small></div>
+    <div class="row"><select id="pick" style="flex:1;min-width:0"></select><button id="newS" class="ghost">New</button></div>
+    <label>Title</label><input type="text" id="title">
+    <label>English title (optional)</label><input type="text" id="titleEn">
+    <label>YouTube URL (optional)</label><input type="text" id="url">
+    <label>Tags — one per line: <code>Category: value, value</code></label>
+    <textarea id="tags" placeholder="Speaker: Name&#10;Type: Folktale&#10;Location: Ste. Genevieve&#10;State: Missouri&#10;Year: 1934"></textarea>
+    <div id="tagChips"></div><button id="tagMg" type="button" class="ghost" title="Turn on, then click a chip to forget it">✎ manage chips</button>
+    <label>Notes</label><textarea id="notes" style="min-height:50px"></textarea>
+    <label>Lines — speaker / time · Français · English <small>(Enter splits a line — press it once in French and once in English at the matching spot: the second press fills the new row, no merging. Backspace at the start joins the whole pair to the previous line, Delete at the end joins the next; time, speaker and section breaks are kept. ⇡ ⇣ / Alt+↑ ↓ move a line into the previous / next section; “break” starts a new section)</small></label>
+    <div id="linesBox"></div>
+    <button id="newLine" class="ghost">+ Empty line</button> <button id="noBreaks" class="ghost" title="Removes every paragraph/section break in this sample (e.g. one break per time marker)">Clear all paragraph breaks</button>
+  </section>
+
+  <section>
+    <h2>Export</h2>
+    <label>Load a moilia.json to merge into your draft (each sample keeps its own id, so editing a title or link never creates a copy): <input type="file" id="loadJ" accept=".json"></label>
+    <button id="dl">Download moilia.json</button><button id="dedupe" class="ghost">Remove duplicates</button><button id="undoS" class="ghost" disabled>Undo last load</button> <small id="loadMsg"></small><small id="saved"></small>
+    <div style="margin-top:.5rem"><button id="scanBtn" class="ghost">Scan all samples for OCR slips</button><button id="repairAll" class="ghost">Apply safe repairs to all</button></div>
+    <div id="scanOut" style="font-size:.9rem;margin-top:.4rem"></div>
+  </section>
+</div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.1/tesseract.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), cv=$('cv'), ctx=cv.getContext('2d'), ov=$('ov'), octx=ov.getContext('2d');
+let sel=null, selEn=null, dragEn=false, drag=null, worker=null, workerKey=null, samples=[], cur=0, hist=[];
+const BEST='https://tessdata.projectnaptha.com/4.0.0_best';
+
+/* ---------- image / video input ---------- */
+function drawImg(src,w,h,keep){const same=keep&&cv.width===w&&cv.height===h;cv.width=ov.width=w;cv.height=ov.height=h;ctx.drawImage(src,0,0,w,h);if(!same){sel=null;selEn=null}drawSel();$('st').textContent='image '+w+'×'+h}
+function loadBlob(b){$('t').value='';const i=new Image();i.onload=()=>{drawImg(i,i.naturalWidth,i.naturalHeight);URL.revokeObjectURL(i.src)};i.src=URL.createObjectURL(b)}
+$('imgFile').onchange=e=>e.target.files[0]&&loadBlob(e.target.files[0]);
+document.addEventListener('paste',e=>{const f=[...e.clipboardData.files].find(f=>f.type.startsWith('image/'));if(f){loadBlob(f);e.preventDefault()}});
+const stg=$('stage');
+stg.ondragover=e=>{e.preventDefault();stg.classList.add('drag')};stg.ondragleave=()=>stg.classList.remove('drag');
+stg.ondrop=e=>{e.preventDefault();stg.classList.remove('drag');const f=e.dataTransfer.files[0];f&&f.type.startsWith('image/')&&loadBlob(f)};
+{const sw=localStorage.getItem('moilia-srcw')||'30';$('srcw').value=sw;document.documentElement.style.setProperty('--src',sw+'%')}
+$('srcw').oninput=e=>{document.documentElement.style.setProperty('--src',e.target.value+'%');try{localStorage.setItem('moilia-srcw',e.target.value)}catch(x){}};
+$('zoom').oninput=e=>$('wrap').style.width=e.target.value+'%';
+const vid=$('vid');
+$('vidFile').onchange=e=>{const f=e.target.files[0];if(!f)return;vid.src=URL.createObjectURL(f);vid.hidden=false;$('grab').hidden=false};
+$('grab').onclick=()=>{drawImg(vid,vid.videoWidth,vid.videoHeight,$('pairAuto').checked);$('t').value=mmss(vid.currentTime);if($('auto').checked&&$('pairAuto').checked)readPair()};
+addEventListener('keydown',e=>{if(e.key.toLowerCase()==='g'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.target.matches('input,textarea,select')&&!$('grab').hidden)$('grab').click()});
+const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+const parseT=t=>t.split(':').reverse().reduce((a,v,i)=>a+(+v||0)*60**i,0);
+
+/* ---------- selection (drawn on an overlay, so the image is never altered) ---------- */
+function drawSel(){octx.clearRect(0,0,ov.width,ov.height);
+  [[sel,'224,0,0'],[selEn,'63,134,189']].forEach(([r,c])=>{if(!r)return;
+    octx.fillStyle='rgba('+c+',.14)';octx.fillRect(r.x,r.y,r.w,r.h);
+    octx.strokeStyle='rgb('+c+')';octx.lineWidth=Math.max(2,cv.width/450);octx.strokeRect(r.x,r.y,r.w,r.h)})}
+const pos=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]};
+cv.onmousedown=e=>{dragEn=e.shiftKey;drag=pos(e);if(dragEn)selEn=null;else sel=null;e.preventDefault()};
+cv.onmousemove=e=>{if(!drag)return;const[x,y]=pos(e),r={x:Math.min(drag[0],x),y:Math.min(drag[1],y),w:Math.abs(x-drag[0]),h:Math.abs(y-drag[1])};if(dragEn)selEn=r;else sel=r;drawSel()};
+addEventListener('mouseup',()=>{if(!drag)return;drag=null;const r=dragEn?selEn:sel;
+  if(r&&(r.w<8||r.h<8)){if(dragEn)selEn=null;else sel=null;drawSel();return}
+  if(r&&$('auto').checked)read(dragEn?'en':'fr')});
+
+/* ---------- OCR ---------- */
+function raw(rg){const r=rg||sel||{x:0,y:0,w:cv.width,h:cv.height},c=document.createElement('canvas');
+  c.width=Math.round(r.w);c.height=Math.round(r.h);c.getContext('2d').drawImage(cv,r.x,r.y,r.w,r.h,0,0,c.width,c.height);return c}
+function prep(r){const k=+$('scale').value,pad=24,c=document.createElement('canvas');
+  c.width=r.width*k+pad*2;c.height=r.height*k+pad*2;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+  g.imageSmoothingQuality='high';g.drawImage(r,pad,pad,r.width*k,r.height*k);
+  const d=g.getImageData(0,0,c.width,c.height),p=d.data;let lo=255,hi=0,sum=0;
+  for(let i=0;i<p.length;i+=4){const v=.299*p[i]+.587*p[i+1]+.114*p[i+2];p[i]=v;if(v<lo)lo=v;if(v>hi)hi=v;sum+=v}
+  const mean=sum/(p.length/4),sc=255/Math.max(1,hi-lo);
+  for(let i=0;i<p.length;i+=4){let v=(p[i]-lo)*sc;if($('bin').checked)v=v>mean*.9?255:0;p[i]=p[i+1]=p[i+2]=v}
+  g.putImageData(d,0,0);return c}
+async function ocr(canvas){
+  const lang=$('lang').value,best=$('best').checked,key=lang+best;
+  if(!worker||workerKey!==key){
+    if(worker)await worker.terminate();
+    const o={cachePath:best?'moilia-best':'moilia-fast',logger:m=>{if(m.progress!=null){$('prog').value=m.progress;$('st').textContent=m.status}}};
+    if(best)o.langPath=BEST;
+    worker=await Tesseract.createWorker(lang,1,o);workerKey=key;
+  }
+  await worker.setParameters({tessedit_pageseg_mode:$('psm').value,user_defined_dpi:'300'});
+  return (await worker.recognize(canvas)).data;
+}
+/* typeable punctuation + your own fix list */
+function fixes(){return $('fixes').value.split('\n').map(l=>l.replace(/\r$/,'').split('=>')).filter(a=>a.length==2&&a[0].trim()).map(a=>{
+  const w=a[0].trim(),m=w.match(/^\/(.+)\/([a-z]*)$/);let k=w;
+  if(m){try{k=new RegExp(m[1],m[2].includes('g')?m[2]:m[2]+'g')}catch(e){k=w}}
+  return[k,a[1].trim()]})}
+function clean(t,en){t=t.normalize('NFC');
+  if($('simp').checked)t=t.replace(/[‘’‚′`´ʼ]/g,"'").replace(/[“”„″«»]/g,'"').replace(/[‐‑‒–—―−]/g,'-').replace(/…/g,'...').replace(/[\u00a0\u2000-\u200b\u202f]/g,' ').replace(/\u00ad/g,'');
+  if($('fixslip').checked)t=repair(t,en);
+  for(const[a,b]of fixes())t=typeof a==='string'?t.split(a).join(b):t.replace(a,b);return t}
+/* REPAIR START */
+/* Safe repairs for known misreads. Rules only fire where the result is unambiguous (e.g. P'tsit = Petit is left alone). */
+function repair(t,en){
+  if(!t)return t;
+  if(!en){
+    // word-initial 'l / 'L (il) read as ‘l, ,l, '1, '|, 'I …
+    t=t.replace(/(^|[\s"“-])(['‘’ʼ`´,;:*^])([lL1|I!¦])(?=\s|$)/gmu,(m,pre,ap,ch,off)=>{
+      const c=/[lL]/.test(ch)?ch:(/(^|[.!?]["”]?\s+)$/.test(t.slice(0,off+pre.length))?'L':'l');return pre+"'"+c});
+    // i' (il) read as 1' |' ¡' í' ï'
+    t=t.replace(/(^|[\s"“-])[1|¡íìï](?=['’]\s?\p{Ll})/gu,'$1i');
+    // J' read as P' (only before words that clearly follow J')
+    t=t.replace(/\b([Pp])(?=['’](?:m['’]|ai\b|vas\b|viens\b|suis\b|veux\b|peux\b|sais\b|vois\b|étais\b|avais\b|y\b))/gu,(m,c)=>c==='P'?'J':'j');
+    t=t.replace(/\bJai\b/g,"J'ai");
+  }else{
+    t=t.replace(/(?<!\d\s?)\bP(m|ll|ve|d)\b/g,"I'$1");           // Pm, Pll, Pve, Pd
+    t=t.replace(/\bI'rn\b|\bTm\b|\bl'm\b/g,"I'm");
+    t=t.replace(/(^|[\s"“'-])[ÀÁÂÄ](?=\s+[a-z])/g,'$1A');       // À little → A little
+    t=t.replace(/(^|[\s"“'-])[ÀÁÂÄ]s(?=\s)/g,'$1As');           // Âs → As
+    t=t.replace(/\bIts(?=\s+(?:good|not|time|been|just|all|a|an|the|my|your|our|only|really|very)\b)/g,"It's");
+  }
+  return t}
+/* Things worth a human look (not auto-fixed) */
+function slips(t,en){const o=new Set(),add=re=>{for(const m of t.matchAll(re))o.add(m[0].trim())};
+  add(/\p{L}[|¦]|[|¦]\p{L}/gu);add(/\b\p{L}+\d+\p{L}*\b|\b\d+\p{L}+\b/gu);add(/\p{L}"\./gu);add(/\b(\p{L}{2,})\s+\1\b/giu);
+  if(!en){add(/(^|\s)P(?=\s)/g);add(/\bP'(?!tsit|tit)\S*/g);add(/\p{L}'?\?\s+\p{Ll}/gu)}
+  else{add(/\bP(?:m|ll|ve|d)\b/g);add(/(^|\s)[ÀÁÂÄ]\p{L}*/gu)}
+  return[...o].slice(0,12)}
+/* REPAIR END */
+const L=t=>String(t).split('\n').map(x=>x.trim()).filter(Boolean);
+const splitLines=t=>String(t).split('\n').flatMap(l=>{l=l.replace(/\s+/g,' ').trim();return l?l.split(/\s+(?=-\s?["«“])|(?<=[.!?…]["”»']?)\s+(?=['’]?["«“-]?\s?['’]?\p{Lu})/u).map(s=>s.trim()).filter(Boolean):[]}).join('\n');
+function joinText(a,b){a=a.replace(/\s+$/,'');b=b.trim();return !a?b:!b?a:(/-$/.test(a)&&/^\p{Ll}/u.test(b))?a.slice(0,-1)+b:a+' '+b}
+function cnt(){const a=L($('out').value).length,b=L($('outEn').value).length;
+  $('cnt').innerHTML='Français '+a+' line'+(a==1?'':'s')+' · English '+b+' line'+(b==1?'':'s')+(a&&b&&a!==b?' <b style="color:#b36b00">— counts differ; they pair by position, so check</b>':'')}
+function append(box,text){const c=box.value.replace(/\s+$/,'');box.value=c?c+'\n'+text:text;box.dispatchEvent(new Event('input'))}
+async function read(mode){
+  if(cv.width<=1)return alert('Load an image first.');
+  $('go').disabled=true;$('prog').hidden=false;
+  try{
+    const r=raw(mode==='en'?selEn:sel),data=await ocr(prep(r));
+    const en=mode==='en'||(mode!=='fr'&&$('tgtEn').checked),box=$(en?'outEn':'out'),verse=$('lm').value==='verse',txt=data.text.replace(/\r/g,'');
+    const flat=verse?txt.split('\n').map(l=>l.trim()).filter(Boolean).join('\n'):txt.replace(/-\n(?=\p{Ll})/gu,'').replace(/\s*\n\s*/g,' ').replace(/ {2,}/g,' ').trim();
+    let t=clean(flat,en);if(!verse)t=splitLines(t);
+    hist.push({id:box.id,val:box.value});append(box,t);
+    const im=new Image();im.src=r.toDataURL();if(en)im.className='en';$('strip').appendChild(im);$('strip').scrollTop=1e6;
+    $('undo').disabled=false;$('st').textContent='read · confidence '+Math.round(data.confidence)+'%';
+    if($('pairAuto').checked&&sel&&selEn&&$('out').value.trim()&&$('outEn').value.trim())addLines(false);
+  }catch(err){$('st').textContent='Error: '+err.message+' (the model downloads on first use, so internet is needed once)'}
+  $('prog').hidden=true;$('go').disabled=false;
+}
+$('go').onclick=()=>read();
+async function readPair(){if(!(sel&&selEn))return;await read('fr');await read('en')}
+$('joinBtn').onclick=()=>{const h=[...hist].reverse().find(x=>!x.joined);if(!h||!h.val.trim())return;
+  const box=$(h.id),c=box.value;if(!c.startsWith(h.val+'\n'))return;
+  box.value=joinText(h.val,c.slice(h.val.length+1));h.joined=true;box.dispatchEvent(new Event('input'))};
+$('undo').onclick=()=>{const h=hist.pop();if(!h)return;$(h.id).value=h.val;$('strip').lastElementChild?.remove();$('undo').disabled=!hist.length;checkOdd()};
+
+/* ---------- odd characters, palette, fix list ---------- */
+const ODD=/[^\p{L}\p{M}\p{N}\s.,;:!?'"()\-\/%&]/gu;
+function checkOdd(){const s=new Set(($('out').value+$('outEn').value).match(ODD)||[]);$('odd').hidden=!s.size;$('oddList').textContent=[...s].join('  ');
+  const f=[...new Set([...slips($('out').value,0),...slips($('outEn').value,1)])];$('slip').hidden=!f.length;$('slipList').textContent=f.join(' · ');cnt()}
+['out','outEn'].forEach(id=>$(id).addEventListener('input',checkOdd));
+$('splitBtn').onclick=()=>{['out','outEn'].forEach(id=>$(id).value=splitLines($(id).value));checkOdd()};
+$('cleanOdd').onclick=()=>{['out','outEn'].forEach(id=>$(id).value=$(id).value.replace(ODD,''));checkOdd()};
+const applyFixes=()=>{['out','outEn'].forEach(id=>$(id).value=clean($(id).value,id==='outEn'));checkOdd()};
+$('fixSlips').onclick=applyFixes;
+$('fixes').value=localStorage.getItem('moilia-fixes')||'';
+$('fixes').oninput=()=>{try{localStorage.setItem('moilia-fixes',$('fixes').value)}catch(e){}};
+$('fxApply').onclick=applyFixes;
+$('fxAdd').onclick=()=>{const a=$('fxA').value.trim(),b=$('fxB').value.trim();if(!a)return;
+  $('fixes').value=($('fixes').value.trim()+'\n'+a+' => '+b).trim();$('fixes').oninput();$('fxA').value=$('fxB').value='';applyFixes()};
+
+/* ---------- sample model: a sample is a list of LINES. Paragraphs / segments are just lines flagged "break". ---------- */
+const newId=()=>'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);   // every sample has an id that never changes, even if you edit its title or link
+const blank=()=>({id:newId(),title:'',title_en:'',video_url:'',notes:'',tags:'',lines:[]});
+const FLD=[['title','title'],['title_en','titleEn'],['video_url','url'],['notes','notes'],['tags','tags']];
+const has=s=>s.title||s.lines.length;
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function sync(){const s=samples[cur];FLD.forEach(([k,id])=>s[k]=$(id).value);save()}
+function show(){const s=samples[cur];FLD.forEach(([k,id])=>$(id).value=s[k]||'');renderLines();renderTagChips();schedulePreview();renderPick()}
+/* the finder: the box filters the list; the current sample always stays in it; labels carry place and year so same-titled samples can be told apart */
+const fz=x=>String(x==null?'':x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function tagVals(s,re){for(const l of (s.tags||'').split('\n')){const i=l.indexOf(':');if(i>0&&re.test(fz(l.slice(0,i).trim())))return l.slice(i+1).split(',')[0].trim()}return ''}
+const pickLabel=s=>(s.title||'Untitled')+[tagVals(s,/^(ville|place|location|lieu)/),tagVals(s,/^(year|annee)/)].filter(Boolean).map(x=>' · '+x).join('');
+function renderPick(){const W=fz($('pickQ').value.trim()).split(/\s+/).filter(Boolean);
+  const hit=s=>{const h=fz([s.title,s.title_en,s.tags,s.video_url,s.notes].join(' '));return W.every(w=>h.includes(w))};
+  const list=samples.map((s,i)=>[s,i]).filter(([s,i])=>!W.length||i===cur||hit(s));
+  const base=samples.map(pickLabel),n1=new Map();base.forEach(l=>n1.set(l,(n1.get(l)||0)+1));
+  const lab2=samples.map((s,i)=>n1.get(base[i])>1?base[i]+' · '+s.lines.filter(l=>(l.fr||'').trim()||(l.en||'').trim()).length+' lines':base[i]),n2=new Map();lab2.forEach(l=>n2.set(l,(n2.get(l)||0)+1));
+  const label=i=>n2.get(lab2[i])>1?lab2[i]+' · …'+((samples[i].video_url||'').trim().slice(-5)||samples[i].id.slice(-4)):lab2[i];   // same title, place, year and length: add the link's tail
+  $('pick').innerHTML=list.map(([s,i])=>`<option value="${i}"${i==cur?' selected':''}>${i===cur&&W.length&&!hit(s)?'▶ ':''}${esc(label(i))}</option>`).join('');
+  $('pick').size=W.length?Math.min(8,Math.max(2,list.length)):1;
+  $('pickN').textContent=W.length?(samples.filter(hit).length)+' of '+samples.length:samples.length+' sample'+(samples.length===1?'':'s')}
+$('pickQ').oninput=renderPick;
+['title','titleEn','url','notes','tags'].forEach(id=>$(id).oninput=()=>{sync();if(id==='title'||id==='tags')renderPick()});
+$('pick').onchange=e=>{sync();cur=+e.target.value;show()};
+$('newS').onclick=()=>{sync();samples.push(blank());cur=samples.length-1;show()};
+
+/* ---------- the line editor ---------- */
+function renderLines(fi,fk,fp){const s=samples[cur],box=$('linesBox');box.innerHTML='';let fe=null;
+  s.lines.forEach((g,i)=>{const d=document.createElement('div');d.className='lrow'+(g.br&&i>0?' br':'');
+    d.innerHTML=`<div class="m"><input type="text" placeholder="speaker" title="speaker"><input type="text" placeholder="m:ss" title="start time"></div><textarea rows="1" lang="fr" placeholder="Français"></textarea><textarea rows="1" lang="en" placeholder="English"></textarea><div class="b"><small>${i+1}</small><button class="ghost" title="join with the previous line">⤴</button><button class="ghost${g.br?' on':''}" title="start a new paragraph / segment at this line">break</button><button class="ghost" title="move this line to the end of the previous section (Alt+↑)"${g.br&&i>0?'':' disabled'}>⇡</button><button class="ghost" title="move this line to the start of the next section (Alt+↓)"${s.lines[i+1]&&s.lines[i+1].br?'':' disabled'}>⇣</button><button class="ghost" title="delete this line">✕</button></div>`;
+    const[sp,t]=d.querySelectorAll('input'),[fr,en]=d.querySelectorAll('textarea'),[ju,bk,mu,md,x]=d.querySelectorAll('button');
+    sp.value=g.sp;t.value=g.t;fr.value=g.fr;en.value=g.en;
+    sp.oninput=()=>{g.sp=sp.value;save()};t.oninput=()=>{g.t=t.value;save()};fr.oninput=()=>{g.fr=fr.value;save()};en.oninput=()=>{g.en=en.value;save()};
+    fr.onkeydown=e=>keyRow(e,fr,i,'fr');en.onkeydown=e=>keyRow(e,en,i,'en');
+    ju.onclick=()=>joinUp(i);bk.onclick=()=>{g.br=!g.br;save();renderLines()};mu.onclick=()=>moveSec(i,-1);md.onclick=()=>moveSec(i,1);x.onclick=()=>{dropRow(s,i);save();renderLines()};
+    box.appendChild(d);if(i===fi)fe=fk==='en'?en:fr});
+  if(fe){fe.focus();fe.setSelectionRange(fp||0,fp||0)}}
+/* A row is one French/English PAIR. Every edit below moves the pair together and never loses its time, speaker or section break. */
+function dropRow(s,i){const g=s.lines[i],n=s.lines[i+1];if(g.br&&n&&!n.br)n.br=true;s.lines.splice(i,1)}  // the section boundary passes to the next row
+function joinRows(i,k){if(i<1)return;k=k||'fr';const s=samples[cur],p=s.lines[i-1],g=s.lines[i],pos=p[k].length;
+  p.fr=joinText(p.fr,g.fr);p.en=joinText(p.en,g.en);if(!p.t&&g.t)p.t=g.t;if(!p.sp&&g.sp)p.sp=g.sp;
+  dropRow(s,i);save();renderLines(i-1,k,pos)}
+function splitRow(i,k,ta){const s=samples[cur],g=s.lines[i],n=s.lines[i+1];
+  const a=ta.value.slice(0,ta.selectionStart).trimEnd(),b=ta.value.slice(ta.selectionEnd).trimStart();g[k]=a;
+  if(n&&!n[k])n[k]=b;   // the other language was already split here: fill that row instead of making a third one
+  else{const r={fr:'',en:'',sp:g.sp,t:'',br:false};r[k]=b;s.lines.splice(i+1,0,r)}
+  save();renderLines(i+1,k,0)}
+function moveSec(i,d){const L=samples[cur].lines,g=L[i],n=L[i+1];
+  if(d<0){if(!g.br||i<1)return;g.br=false;if(n&&!n.br)n.br=true}
+  else{if(!n||!n.br)return;g.br=true;n.br=false}
+  save();renderLines(i)}
+function keyRow(e,ta,i,k){const L=samples[cur].lines;
+  if(e.altKey&&(e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();moveSec(i,e.key==='ArrowUp'?-1:1)}
+  else if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();splitRow(i,k,ta)}
+  else if(e.key==='Backspace'&&i>0&&ta.selectionStart===0&&ta.selectionEnd===0){e.preventDefault();joinRows(i,k)}
+  else if(e.key==='Delete'&&i<L.length-1&&ta.selectionStart===ta.value.length&&ta.selectionEnd===ta.value.length){e.preventDefault();joinRows(i+1,k)}}
+function joinUp(i){joinRows(i,'fr')}
+$('newLine').onclick=()=>{const s=samples[cur];s.lines.push({fr:'',en:'',sp:'',t:'',br:false});save();renderLines(s.lines.length-1,'fr',0)};
+function addLines(stamp){const Fr=L($('out').value),En=L($('outEn').value),n=Math.max(Fr.length,En.length);if(!n)return;
+  let t=stamp?'':$('t').value.trim();
+  if(stamp){t=$('t').value.trim();if(!t&&vid.src&&!vid.hidden)t=mmss(vid.currentTime);
+    if(!t){$('st').textContent='Add a timestamp: type a time (m:ss) in the box, grab a video frame, or load a video first.';$('t').focus();return}}
+  const s=samples[cur],sp=$('sp').value.trim(),start=s.lines.length;
+  for(let i=0;i<n;i++)s.lines.push({fr:Fr[i]||'',en:En[i]||'',sp,t:i?'':t,br:i===0&&$('newgrp').checked&&start>0});
+  $('out').value=$('outEn').value='';$('newgrp').checked=false;$('strip').innerHTML='';hist=[];$('undo').disabled=true;$('tgtFr').checked=true;
+  checkOdd();save();renderLines();const r=$('linesBox').children[start];r&&r.scrollIntoView({block:'nearest'})}
+$('noBreaks').onclick=()=>{const s=samples[cur];s.lines.forEach(l=>l.br=false);save();renderLines()};
+$('addLines').onclick=()=>addLines(false);$('addLinesT').onclick=()=>addLines(true);
+
+/* ---------- file format: lines:[{fr,en?,sp?,t?(seconds),br?}]. Older shapes (paragraphs, lines+lines_en, segments) still load. ---------- */
+function norm(s){const L0=s.lines||[];
+  if(L0.length&&typeof L0[0]==='object')return L0.map(l=>({fr:l.fr||'',en:l.en||'',sp:l.sp||'',t:l.t==null?null:+l.t,br:!!l.br}));
+  const out=[],pair=(Fr,En,t)=>{Fr.forEach((f,i)=>out.push({fr:f,en:En[i]||'',sp:'',t:i?null:t,br:i===0}));
+    if(En.length>Fr.length){const x=En.slice(Fr.length).join(' ');if(Fr.length)out[out.length-1].en=(out[out.length-1].en+' '+x).trim();else out.push({fr:'',en:x,sp:'',t:t,br:true})}};
+  const grp=a=>{const g=[[]];(a||[]).forEach(l=>l===''?g.push([]):g[g.length-1].push(l));return g.filter(x=>x.length)};
+  if(Array.isArray(s.paragraphs))s.paragraphs.forEach(p=>pair([].concat(p.fr||[]),[].concat(p.en||[]),null));
+  else{const Fg=grp(L0),Eg=grp(s.lines_en);Fg.forEach((f,i)=>pair(f,Eg[i]||[],null));for(let i=Fg.length;i<Eg.length;i++)pair([],Eg[i],null)}
+  (s.segments||[]).forEach(g=>pair(L(g.text||''),L(g.en||''),g.start||0));
+  return out}
+function toJSON(s){
+  const tags={};s.tags.split('\n').forEach(l=>{const i=l.indexOf(':');if(i<1)return;const c=l.slice(0,i).trim(),v=l.slice(i+1).split(',').map(x=>x.trim()).filter(Boolean);if(c&&v.length)tags[c]=v});
+  const o={};if(s.id)o.id=s.id;o.title=s.title||'Untitled';if((s.title_en||'').trim())o.title_en=s.title_en.trim();o.tags=tags;
+  if(s.video_url.trim())o.video_url=s.video_url.trim();
+  if(s.notes.trim())o.notes=s.notes.trim();
+  o.lines=s.lines.filter(l=>l.fr.trim()||l.en.trim()).map((l,i)=>{const r={fr:l.fr.trim()};if(l.en.trim())r.en=l.en.trim();if(l.sp.trim())r.sp=l.sp.trim();if(l.t.trim())r.t=parseT(l.t);if(l.br&&i>0)r.br=1;return r});
+  return o}
+function fromJSON(o){return{id:o.id||'',title:o.title||'',title_en:o.title_en||'',video_url:o.video_url||'',notes:o.notes||'',
+  tags:Object.entries(o.tags||{}).map(([c,v])=>c+': '+v.join(', ')).join('\n'),
+  lines:norm(o).map(l=>({fr:l.fr,en:l.en,sp:l.sp,t:l.t==null?'':mmss(l.t),br:l.br}))}}
+$('dl').onclick=()=>{sync();const b=new Blob([JSON.stringify(samples.filter(has).map(toJSON),null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='moilia.json';a.click()};
+
+/* ---------- loading merges by title (+video url): re-loading a file never duplicates ---------- */
+const key=s=>{const k=(s.title||'').trim().toLowerCase()+'|'+(s.video_url||'').trim();return k==='|'?null:k};
+const weight=s=>s.lines.reduce((n,l)=>n+l.fr.length+l.en.length,0);
+function dupCount(){const seen=new Set();let n=0;samples.forEach(s=>{const k=key(s);if(k===null)return;seen.has(k)?n++:seen.add(k)});return n}
+function dedupe(){const at=new Map(),out=[],curS=samples[cur];let removed=0;
+  samples.forEach(s=>{const k=key(s);if(k===null){out.push(s);return}
+    if(!at.has(k)){at.set(k,out.length);out.push(s);return}
+    removed++;const i=at.get(k);if(weight(s)>=weight(out[i]))out[i]=s});
+  const ck=curS?key(curS):null;samples=out;cur=ck!==null?at.get(ck):Math.max(0,out.indexOf(curS));
+  save();show();return removed}
+const dupGroups=()=>{const m=new Map();samples.forEach(s=>{const k=key(s);if(k!==null)(m.get(k)||m.set(k,[]).get(k)).push(s)});return [...m.values()].filter(g=>g.length>1)};
+/* Same sample = same id. A file saved before ids existed has none, so only then is a sample matched by title + video link, then by link alone,
+   then by its first lines, and only when exactly ONE draft sample fits; anything doubtful becomes a new sample (never overwrites the wrong one). */
+const fpr=s=>s.lines.filter(l=>(l.fr||'').trim()).slice(0,3).map(l=>fz(l.fr).replace(/[^a-z0-9]+/g,' ').trim().slice(0,60)).join('|');
+function findDraft(n,arr,claimed){
+  const ok=i=>i>=0&&!claimed.has(i)?i:-1;
+  if(n.id)return ok(samples.findIndex(s=>s.id===n.id));
+  const k=key(n);if(k!==null){const i=ok(samples.findIndex((s,i)=>!claimed.has(i)&&key(s)===k));if(i>=0)return i}
+  const u=(n.video_url||'').trim(),only=(list,f)=>{const c=list.map((s,i)=>f(s)&&!claimed.has(i)?i:-1).filter(i=>i>=0);return c.length===1?c[0]:-1};
+  if(u&&arr.filter(a=>!a.id&&(a.video_url||'').trim()===u).length===1){const i=only(samples,s=>(s.video_url||'').trim()===u);if(i>=0)return i}
+  const f=fpr(n);if(f.length>8&&arr.filter(a=>!a.id&&fpr(a)===f).length===1){const i=only(samples,s=>fpr(s)===f);if(i>=0)return i}
+  return -1}
+/* one level of Undo for the things that change many samples at once (load, remove duplicates, apply repairs) */
+const UNDO='moilia-ocr-undo';
+function snap(){try{localStorage.setItem(UNDO,JSON.stringify({at:Date.now(),n:samples.length,samples}))}catch(e){}refreshUndo()}
+function refreshUndo(){let u=null;try{u=JSON.parse(localStorage.getItem(UNDO)||'null')}catch(e){}
+  $('undoS').disabled=!u;$('undoS').title=u?'Go back to the draft as it was at '+new Date(u.at).toLocaleTimeString()+' ('+u.n+' samples). Click again to redo.':''}
+$('undoS').onclick=()=>{let u=null;try{u=JSON.parse(localStorage.getItem(UNDO)||'null')}catch(e){}if(!u)return;
+  sync();const now={at:Date.now(),n:samples.length,samples};samples=u.samples.map(migrate);if(!samples.length)samples=[blank()];cur=Math.min(cur,samples.length-1);
+  try{localStorage.setItem(UNDO,JSON.stringify(now))}catch(e){}save();show();refreshUndo();$('loadMsg').textContent=' restored the draft from '+new Date(u.at).toLocaleTimeString()+' ('+samples.length+' samples)'};
+$('loadJ').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const arr=JSON.parse(await f.text()).map(fromJSON);sync();snap();samples=samples.filter(has);
+    const fresh=[],diff=[],claimed=new Set();let same=0;
+    arr.forEach(n=>{const i=findDraft(n,arr,claimed);if(i>=0)claimed.add(i);
+      if(i<0){if(!n.id)n.id=newId();fresh.push(n)}
+      else{if(!n.id)n.id=samples[i].id;
+        if(JSON.stringify(toJSON(n))===JSON.stringify(toJSON(samples[i])))same++;else diff.push([i,n])}});
+    let useFile=true;if(diff.length)useFile=confirm(diff.length+" sample(s) in this file differ from your draft:\n\n"+diff.slice(0,10).map(([i,n])=>'• '+(samples[i].title||'Untitled')+(samples[i].title!==n.title?'  →  '+n.title:'')).join('\n')+(diff.length>10?'\n• …':'')+"\n\nOK = use the file's version\nCancel = keep your draft\n(Undo last load brings the old draft back.)");
+    if(useFile)diff.forEach(([i,n])=>samples[i]=n);
+    samples.push(...fresh);if(!samples.length)samples=[blank()];samples.forEach(s=>remember(s.tags));
+    cur=fresh.length?samples.indexOf(fresh[fresh.length-1]):(useFile&&diff.length?diff[0][0]:0);
+    const d=dupGroups().length;save();show();
+    $('loadMsg').textContent=' loaded '+arr.length+': '+fresh.length+' new, '+(useFile?diff.length:0)+' updated, '+(same+(useFile?0:diff.length))+' unchanged'+(d?' · '+d+' possible duplicate title(s): click Remove duplicates to review':'');
+  }catch(x){alert('Could not read that file: '+x.message)}};
+$('dedupe').onclick=()=>{sync();const g=dupGroups();if(!g.length){$('loadMsg').textContent=' no duplicates found';return}
+  const list=g.map(grp=>'• '+(grp[0].title||'Untitled')+':  '+grp.map(s=>s.lines.length+' lines').join(' / ')).join('\n');
+  if(confirm('These samples share a title AND video link, so they look like copies. The fullest copy of each is kept and the rest are removed:\n\n'+list+'\n\nRemove the others?\n(Undo last load brings them back.)')){snap();const r=dedupe();$('loadMsg').textContent=' removed '+r+' duplicate(s)'}};
+
+/* ---------- slip scan ---------- */
+function scanAll(){const rows=[];samples.forEach(s=>s.lines.forEach((l,i)=>[['fr',0],['en',1]].forEach(([k,en])=>{const f=slips(l[k],en);if(f.length)rows.push(`${esc(s.title||'Untitled')} · line ${i+1} · ${k.toUpperCase()}: <b>${f.map(esc).join('</b>, <b>')}</b>`)})));
+  $('scanOut').innerHTML=rows.length?rows.join('<br>'):'No slips found.'}
+$('scanBtn').onclick=()=>{sync();scanAll()};
+$('repairAll').onclick=()=>{sync();snap();let n=0;samples.forEach(s=>s.lines.forEach(l=>['fr','en'].forEach(k=>{const r=repair(l[k],k==='en');if(r!==l[k]){l[k]=r;n++}})));
+  save();renderLines();scanAll();$('scanOut').insertAdjacentHTML('afterbegin','Repaired '+n+' line(s). Remaining items need a human look:<br>')};
+
+/* ---------- tag chips: every category / value you have used before becomes a button ---------- */
+let tagReg={},tagMg=false;try{tagReg=JSON.parse(localStorage.getItem('moilia-tags')||'{}')}catch(e){}
+const persistReg=()=>{try{localStorage.setItem('moilia-tags',JSON.stringify(tagReg))}catch(e){}};
+function parseTags(str){const o={};String(str||'').split('\n').forEach(l=>{const i=l.indexOf(':');if(i<1)return;const c=l.slice(0,i).trim();if(!c)return;o[c]=o[c]||[];l.slice(i+1).split(',').map(x=>x.trim()).filter(Boolean).forEach(v=>o[c].includes(v)||o[c].push(v))});return o}
+function remember(str){const o=parseTags(str);let ch=false;for(const c in o){if(!tagReg[c]){tagReg[c]=[];ch=true}o[c].forEach(v=>{if(!tagReg[c].includes(v)){tagReg[c].push(v);ch=true}})}if(ch)persistReg()}
+const tagLinesNow=()=>$('tags').value.split('\n').filter(l=>l.trim());
+const lineOfCat=(A,c)=>A.findIndex(l=>{const i=l.indexOf(':');return i>0&&l.slice(0,i).trim()===c});
+function tagCat(c){const A=tagLinesNow();let i=lineOfCat(A,c);if(i<0){A.push(c+': ');i=A.length-1}
+  $('tags').value=A.join('\n');sync();renderTagChips();
+  let pos=0;for(let k=0;k<i;k++)pos+=A[k].length+1;pos+=A[i].length;$('tags').focus();$('tags').setSelectionRange(pos,pos)}
+function tagVal(c,v){const A=tagLinesNow(),i=lineOfCat(A,c);
+  if(i<0)A.push(c+': '+v);else{const x=A[i],j=x.indexOf(':'),vals=x.slice(j+1).split(',').map(s=>s.trim()).filter(Boolean),k=vals.indexOf(v);k>=0?vals.splice(k,1):vals.push(v);A[i]=x.slice(0,j).trim()+': '+vals.join(', ')}
+  $('tags').value=A.join('\n');sync();renderTagChips()}
+function renderTagChips(){const box=$('tagChips'),on=parseTags($('tags').value),cats=Object.keys(tagReg);box.innerHTML='';
+  if(!cats.length){box.innerHTML='<small>Tags you use will appear here as buttons (blank category + its values).</small>';return}
+  cats.forEach(c=>{const row=document.createElement('div');row.className='tg';
+    const cb=document.createElement('button');cb.type='button';cb.className='ghost cat'+(c in on?' on':'');cb.textContent=c+':';cb.title=tagMg?'Forget category "'+c+'"':'Add a blank "'+c+':" line';
+    cb.onclick=()=>{if(tagMg){if(!confirm('Forget "'+c+'" and its '+tagReg[c].length+' value(s) as buttons? (Samples keep their tags.)'))return;delete tagReg[c];persistReg();renderTagChips()}else tagCat(c)};row.appendChild(cb);
+    tagReg[c].forEach(v=>{const vb=document.createElement('button');vb.type='button';vb.className='ghost val'+((on[c]||[]).includes(v)?' on':'');vb.textContent=v;vb.title=tagMg?'Forget this chip':c+': '+v;
+      vb.onclick=()=>{if(tagMg){tagReg[c]=tagReg[c].filter(x=>x!==v);persistReg();renderTagChips()}else tagVal(c,v)};row.appendChild(vb)});
+    box.appendChild(row)})}
+$('tags').addEventListener('change',()=>{remember($('tags').value);renderTagChips()});
+$('tagMg').onclick=()=>{tagMg=!tagMg;$('tagMg').classList.toggle('on',tagMg);renderTagChips()};
+
+/* ---------- live preview tab (the real site, fed the sample you are editing) ---------- */
+/* ---------- preview sidebar: the current sample, laid out like the site's reading panel ---------- */
+let pvOpen=false,pvPg=0,pvGn=0,pvLn=0,pvCur=-1,pvVid='',pvEn=false,pvT=null;
+const ytid=u=>((u||'').match(/(?:v=|youtu\.be\/|embed\/)([\w-]{11})/)||[])[1]||'';
+const ytSrc=(v,t)=>'https://www.youtube-nocookie.com/embed/'+v+'?rel=0'+(t?'&autoplay=1&start='+Math.floor(t):'');
+function schedulePreview(){if(!pvOpen)return;clearTimeout(pvT);pvT=setTimeout(renderPreview,250)}
+function renderPreview(){
+  const o=toJSON(samples[cur]),L=o.lines,G=[],v=ytid(o.video_url);
+  L.forEach((l,i)=>{if(!G.length||l.br)G.push([i,i]);else G[G.length-1][1]=i});
+  if(cur!==pvCur){pvCur=cur;pvPg=0;pvGn=G.length;pvLn=L.length}
+  else if(G.length>pvGn)pvPg=G.length-1;
+  const grew=L.length>pvLn;pvGn=G.length;pvLn=L.length;pvPg=Math.max(0,Math.min(pvPg,G.length-1));
+  $('pvHead').innerHTML='<h2>'+esc(o.title)+'</h2><div>'+Object.entries(o.tags).flatMap(([c,vs])=>vs.map(x=>'<span class="pvtag">'+esc(c)+': '+esc(x)+'</span>')).join('')+'</div>';
+  if(v!==pvVid){pvVid=v;$('pvEmb').innerHTML=v?'<iframe src="'+ytSrc(v)+'" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>':''}
+  const anyEn=L.some(l=>l.en);
+  $('pvPager').innerHTML=G.length?(G.length>1?'<button class="ghost" data-g="-1"'+(pvPg?'':' disabled')+'>‹ Prev</button><b>'+(pvPg+1)+' / '+G.length+'</b><button class="ghost" data-g="1"'+(pvPg<G.length-1?'':' disabled')+'>Next ›</button>':'')+(anyEn?'<button class="ghost" data-en="1" style="margin-left:auto">'+(pvEn?'Hide English':'Show English')+'</button>':''):'<small>No lines yet — add some and they appear here.</small>';
+  const [a,b]=G[pvPg]||[0,-1];let h='';
+  for(let i=a;i<=b;i++){const l=L[i];
+    h+='<div class="ln"><span class="no">'+(i+1)+'</span>'+(l.t!=null&&v?'<a class="tc" data-t="'+l.t+'">▶ '+mmss(l.t)+'</a> ':'')+(l.sp?'<b>'+esc(l.sp)+'</b> ':'')+esc(l.fr)+(l.en?'<div class="en">'+esc(l.en)+'</div>':'')+'</div>'}
+  $('pvLines').innerHTML=h;$('pvLines').classList.toggle('pshow',pvEn);
+  if(grew){const p=$('pvPanel');p.scrollTop=p.scrollHeight}}
+$('pvPager').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;
+  if(b.dataset.en){pvEn=!pvEn}else pvPg+=+b.dataset.g;renderPreview();$('pvPanel').scrollTop=0};
+$('pvLines').onclick=e=>{const a=e.target.closest('a[data-t]');
+  if(a){const f=$('pvEmb').querySelector('iframe');if(f)f.src=ytSrc(pvVid,+a.dataset.t);return}
+  const d=e.target.closest('.ln');if(d)d.classList.toggle('sel')};
+$('preview').onclick=()=>{pvOpen=!pvOpen;document.body.classList.toggle('pv',pvOpen);
+  $('preview').textContent=pvOpen?'Hide preview ◂':'Preview ▸';if(pvOpen){sync();renderPreview()}};
+
+/* ---------- autosave (drafts from older versions are converted) ---------- */
+let stale=false;   // true while another tab has saved this draft after we loaded it: we stop writing so we cannot overwrite it
+function save(){if(!stale){try{localStorage.setItem('moilia-ocr',JSON.stringify(samples));$('saved').textContent=' autosaved'}catch(e){}}schedulePreview()}
+addEventListener('storage',e=>{if(e.key!=='moilia-ocr'||e.newValue==null)return;stale=true;
+  $('saved').innerHTML=' <b style="color:#b00">⚠ this draft is also open in another tab, so autosave is paused here.</b> <a href="#" data-a="keep">Keep this tab\'s version</a> · <a href="#" data-a="use">Use the other tab\'s version</a>'});
+$('saved').onclick=e=>{const a=e.target.closest&&e.target.closest('a[data-a]');if(!a)return;e.preventDefault();
+  if(a.dataset.a==='use'){try{samples=JSON.parse(localStorage.getItem('moilia-ocr')||'[]').map(migrate)}catch(x){}if(!samples.length)samples=[blank()];cur=Math.min(cur,samples.length-1);stale=false;show();$('saved').textContent=' loaded the other tab\'s version'}
+  else{stale=false;save()}};
+function migrate(s){if(Array.isArray(s.lines)){if(!s.id)s.id=newId();if(s.title_en==null)s.title_en='';return s}const lines=[];
+  const add=(f,e,t)=>{const A=L(f||''),B=L(e||''),n=Math.max(A.length,B.length);for(let i=0;i<n;i++)lines.push({fr:A[i]||'',en:B[i]||'',sp:'',t:i?'':(t||''),br:i===0})};
+  (s.paras||[]).forEach(p=>add(p.fr,p.en));(Array.isArray(s.segs)?s.segs:[]).forEach(g=>add(g.fr,g.en,g.t));
+  return{id:s.id||newId(),title:s.title||'',title_en:s.title_en||'',video_url:s.video_url||'',notes:s.notes||'',tags:s.tags||'',lines}}
+try{samples=JSON.parse(localStorage.getItem('moilia-ocr')||'[]').map(migrate)}catch(e){samples=[]}
+if(!samples.length)samples=[blank()];cur=0;samples.forEach(s=>remember(s.tags));show();
+refreshUndo();
+const d0=dupCount();if(d0)$('loadMsg').textContent=' '+d0+' duplicate sample(s) in your draft — click Remove duplicates';
+</script>
+</body>
+</html>

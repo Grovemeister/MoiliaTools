@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moilia · Glossary → CSV</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Averia+Libre:wght@400;700&display=swap');
+:root{--blue:#559fcf;--blue-d:#3f86bd;--red:#ff0000;--sky:#c2dcee;--paw:#b2c46a;--paw-soft:#e6ebc6;--paw-deep:#5b7a2a;--g1:#f4f4f4;--g2:#e3e3e3;--g3:#b1b1b1;--g4:#727272;--ink:#333}
+*{box-sizing:border-box;margin:0;padding:0;border-radius:0}
+body{font-family:'Averia Libre',Georgia,serif;color:var(--ink);font-size:16px;line-height:1.45}
+.stripe{height:16px;background:var(--blue);border-bottom:7px solid var(--red)}
+main{max-width:1250px;margin:0 auto;padding:1.4rem 1.2rem 4rem}
+h1{font-size:1.7rem;color:var(--blue-d)}
+.sub{color:var(--g4);margin:.2rem 0 1.2rem}
+.ctl{display:flex;flex-wrap:wrap;gap:.8rem 1.4rem;align-items:end;background:var(--g1);padding:1rem;border-top:4px solid var(--sky)}
+.ctl label{display:flex;flex-direction:column;font-size:.85rem;color:var(--g4);gap:.15rem}
+.ctl label.ck{flex-direction:row;align-items:center;gap:.4rem}
+input,select,button{font:inherit;font-size:.95rem}
+input[type=text],select{padding:.3rem .5rem;border:1px solid var(--g3);background:#fff}
+button,.btn{background:var(--blue-d);color:#fff;border:0;padding:.4rem 1rem;cursor:pointer;font-weight:700}
+button:hover,.btn:hover{background:var(--ink)}
+button.g,.btn.g{background:#fff;color:var(--ink);border:1px solid var(--g3);font-weight:400}
+button.go,.btn.go{background:var(--paw-deep)}
+#st{margin:.8rem 0;min-height:1.4rem;color:var(--paw-deep);font-weight:700}
+.bar{display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:.8rem}
+.wrap{overflow:auto;max-height:68vh;border:1px solid var(--g3)}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th{position:sticky;top:0;background:var(--g2);text-align:left;padding:.3rem .5rem;font-size:.8rem;z-index:1}
+td{border-top:1px solid var(--g2);padding:0}
+td input{width:100%;border:0;padding:.3rem .5rem;background:transparent;min-width:5rem}
+td.w input{min-width:22rem}td.n input{color:var(--g4)}
+tr.bad td{background:#fff1f1}tr.ap td{background:#fff9d6}
+td.x{width:2rem;text-align:center;cursor:pointer;color:var(--g4)}td.x:hover{color:var(--red)}
+.help{margin-top:1.4rem;color:var(--g4);font-size:.9rem;max-width:62rem}
+</style>
+</head>
+<body>
+<div class="stripe"></div>
+<main>
+<h1>Glossary → CSV</h1>
+<p class="sub">Load a Google Doc downloaded as .docx (File → Download → Microsoft Word). Each line break starts a new entry. Entries are added to one table, so you can import every source and export a single CSV.</p>
+
+<div class="ctl">
+  <label>Source name (required)<input type="text" id="src" placeholder="e.g. Thomas 1927"></label>
+  <label>Headword is<select id="mode"><option value="auto">auto-detect</option><option value="bold">bold text at the start</option><option value="delim">text before a dash / delimiter</option></select></label>
+  <label>Delimiter (auto = spaced dash, else colon)<input type="text" id="delim" value="auto" size="6"></label>
+  <label>Definitions are in<select id="lang"><option value="en">English</option><option value="fr">French</option></select></label>
+  <label class="ck"><input type="checkbox" id="mrg" checked> Bold style: join unbolded lines to the previous entry</label>
+  <label class="ck"><input type="checkbox" id="low" checked> Lowercase ALL-CAPS headwords</label>
+  <label class="ck"><input type="checkbox" id="ital"> Italic text after the definition starts = example</label>
+  <label class="btn go">Choose .docx and import<input type="file" id="f" accept=".docx" hidden></label>
+  <button class="g" id="undo">Undo last import</button>
+</div>
+<p id="st"></p>
+
+<div class="bar">
+  <button id="dl">Download CSV</button>
+  <button class="g" id="sort">Sort A–Z</button>
+  <label class="btn g">Open existing CSV<input type="file" id="csvin" accept=".csv" hidden></label>
+  <button class="g" id="clr">Clear table</button>
+  <span id="cnt" style="align-self:center;color:var(--g4)"></span>
+</div>
+<div class="wrap"><table id="t"></table></div>
+
+<p class="help">Rows with no headword or no definition are shaded pink. Rows whose headword has an apostrophe are shaded yellow until you fill in <b>standard</b>: the full form it stands for. One word (p'tsit → <i>petit</i>) means the apostrophe marks a dropped vowel; two words (i'a → <i>il a</i>, d'avais → <i>de avais</i>) means a contraction. Accents are always treated as meaningful (à ≠ a, mais ≠ maïs). Every cell is editable. Spelling variants go in <b>variants</b> separated by semicolons; the site matches those too. <b>headword_norm</b> (lowercase, accents removed) is filled in automatically. Nothing leaves your computer.</p>
+</main>
+
+<script>
+const COLS=['headword','headword_norm','variants','standard','pos','definition_en','definition_fr','example_fr','example_en','source','notes'];
+const $=id=>document.getElementById(id);
+const fold=s=>[...String(s).normalize('NFC')].map(c=>c.normalize('NFD')[0]).join('').toLowerCase();
+const norm=s=>fold(s).replace(/’/g,"'").replace(/[^a-z0-9' -]/g,' ').replace(/\s+/g,' ').trim();
+const POS=/^\(?\s*(m\.?\s*(?:and|et|\/)\s*f|f\.?\s*(?:and|et|\/)\s*m|nmpl|nfpl|nm|nf|n|m|f|vt|vi|vr|v|adj|adv|prep|conj|pron|interj|loc)\s*(?:\.\)?|\))\s*[,;:]?\s*/i;
+const POSW=/^\(?\s*(verbe?|noun|adjective|adj|adverb|adv|preposition|prep|pronoun|pron|conjunction|conj|interjection|interj)\b\.?\)?\s*[,;:]?\s*/i;
+const POSMAP={verb:'v.',verbe:'v.',noun:'n.',adjective:'adj.',adverb:'adv.',preposition:'prep.',pronoun:'pron.',conjunction:'conj.',interjection:'interj.',adj:'adj.',adv:'adv.',prep:'prep.',pron:'pron.',conj:'conj.',interj:'interj.'};
+let rows=[], lastN=0;
+// first spaced dash ("a - b", "a— b", "(sic)- b"), else a colon
+function findDelim(text,d){
+  if(d&&d!=='auto'){const k=text.indexOf(d);return k<0?null:[k,d.length]}
+  for(let i=1;i<text.length-1;i++){const c=text[i];
+    if('-–—'.includes(c)&&text[i+1]===' '&&(text[i-1]===' '||text[i-1]===')')) return [i,1]}
+  const k=text.indexOf(':');return k>0?[k,1]:null;
+}
+// flatten inline formatting to runs {t,b,i}; <br> may sit inside <strong>/<em>, so walk the whole tree
+function leaves(n,b,i,out){
+  n.childNodes.forEach(c=>{
+    if(c.nodeType===3) out.push({t:c.textContent,b,i});
+    else if(c.nodeName==='BR') out.push('BR');
+    else leaves(c,b||c.nodeName==='STRONG'||c.nodeName==='B',i||c.nodeName==='EM'||c.nodeName==='I',out)});
+  return out}
+function parse(html,o){
+  const d=new DOMParser().parseFromString(html,'text/html'), out=[]; let prev=null;
+  const dk=o.lang==='fr'?'definition_fr':'definition_en';
+  const lines=[], T=l=>l.map(r=>r.t).join('').trim();
+  d.body.querySelectorAll('p,li').forEach(el=>{let cur=[];
+    leaves(el,false,false,[]).forEach(x=>{if(x==='BR'){lines.push(cur);cur=[]}else cur.push(x)}); lines.push(cur)});
+  let mode=o.mode;
+  if(mode==='auto'){   // bold only counts if it marks the headword, not the whole line
+    const ls=lines.filter(l=>T(l));
+    const starts=ls.filter(l=>(l.find(r=>r.t.trim())||{}).b).length;
+    const fr=ls.map(l=>{const a=l.reduce((s,r)=>s+r.t.length,0),bb=l.reduce((s,r)=>s+(r.b?r.t.length:0),0);return bb/(a||1)}).sort((x,y)=>x-y);
+    mode=starts>ls.length*.3&&fr[fr.length>>1]<.9?'bold':'delim'}
+  lines.forEach(nodes=>{
+    const text=T(nodes); if(!text) return;
+    if(/^[A-ZÀ-Ý]$/i.test(text)||/^[A-ZÀ-Ý]\s*[-–—]\s*[A-ZÀ-Ý]$/i.test(text)) return;
+    if(mode==='delim'&&!findDelim(text,o.delim)&&text===text.toUpperCase()&&/[A-Z]/.test(text)) return;
+    let hw='', rest, i=0;
+    if(mode==='bold'){
+      while(i<nodes.length){const n=nodes[i]; if(n.b||(hw&&!n.t.trim())){hw+=n.t;i++}else break}
+      hw=hw.trim(); rest=nodes.slice(i);
+      if(!hw&&o.mrg&&prev){prev[dk]=(prev[dk]+' '+text).trim();return}
+    }else{
+      const m=findDelim(text,o.delim);
+      if(m){hw=text.slice(0,m[0]).trim(); rest=[{t:text.slice(m[0]+m[1]),b:false,i:false}]} else {hw=text; rest=[]}
+    }
+    let j=0; while(j<rest.length&&!rest[j].t.replace(/[\s.,;:–—-]/g,'')) j++;
+    let pos=''; if(rest[j]&&rest[j].i&&rest[j].t.trim().length<=12){pos=rest[j].t.trim();j++}
+    let def='', ex=[];
+    rest.slice(j).forEach(n=>{ if(o.ital&&n.i) ex.push(n.t.trim()); else def+=n.t });
+    def=def.replace(/^[\s:–—=-]+/,'').trim();
+    if(!pos){let m=def.match(POS); if(m){pos=m[1].toLowerCase().replace(/\s+/g,' ')+'.'; def=def.slice(m[0].length).trim()}
+      else if((m=def.match(POSW))){pos=POSMAP[m[1].toLowerCase()]; def=def.slice(m[0].length).trim()}}
+    def=def.replace(/^‘(.*)’\.?$/,'$1').trim();
+    let variants=[], notes='';
+    def=def.replace(/\((?:french|fr\.?) spelling:\s*([^)]*)\)\s*/i,(_,v)=>{variants.push(v.trim());return ''}).trim();
+    if(!pos&&/^(french )?(place )?name$/i.test(def)) pos='proper noun';
+    if(/\(sic\)/i.test(hw)){hw=hw.replace(/\s*\(sic\)/i,'').trim();notes='(sic) in source'}
+    if(o.lower&&hw.length>1&&hw===hw.toUpperCase()&&/[A-ZÀ-Ý]/.test(hw)) hw=hw.toLowerCase();
+    const parts=hw.split(/\s*(?:\/|;)\s*/).filter(Boolean);
+    const r={headword:parts[0]||hw,variants:[...parts.slice(1),...variants].join('; '),pos,definition_en:'',definition_fr:'',example_fr:ex.join(' / '),example_en:'',standard:'',source:o.source,notes};
+    r[dk]=def; r.headword_norm=norm(r.headword); out.push(r); prev=r;
+  });
+  return out;
+}
+
+function render(){
+  $('t').innerHTML='<thead><tr><th></th>'+COLS.map(c=>`<th>${c}</th>`).join('')+'</tr></thead><tbody>'+
+    rows.map((r,i)=>`<tr class="${!r.headword||!(r.definition_en||r.definition_fr)?'bad':/['’]/.test(r.headword)&&!r.standard?'ap':''}"><td class="x" data-del="${i}" title="Delete row">✕</td>`+
+      COLS.map(c=>`<td class="${c.startsWith('definition')?'w':c==='headword_norm'?'n':''}"><input data-i="${i}" data-c="${c}" value="${(r[c]||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;')}"></td>`).join('')+'</tr>').join('')+'</tbody>';
+  $('cnt').textContent=rows.length+' entries';
+}
+$('t').addEventListener('change',e=>{const {i,c}=e.target.dataset; if(i==null)return; rows[i][c]=e.target.value;
+  if(c==='headword'){rows[i].headword_norm=norm(e.target.value)} render()});
+$('t').addEventListener('click',e=>{const d=e.target.dataset.del; if(d!=null){rows.splice(+d,1);render()}});
+
+$('f').onchange=async e=>{
+  const f=e.target.files[0]; e.target.value=''; if(!f)return;
+  const source=$('src').value.trim(); if(!source){$('st').textContent='Enter a source name first.';return}
+  try{
+    const res=await mammoth.convertToHtml({arrayBuffer:await f.arrayBuffer()});
+    const add=parse(res.value,{source,mode:$('mode').value,delim:$('delim').value,lang:$('lang').value,mrg:$('mrg').checked,ital:$('ital').checked,lower:$('low').checked});
+    rows=rows.concat(add); lastN=add.length; render();
+    $('st').textContent=`Imported ${add.length} entries from “${f.name}” as “${source}”. Check the shaded rows.`;
+  }catch(err){$('st').textContent='Could not read that file: '+err.message}
+};
+$('undo').onclick=()=>{rows.splice(rows.length-lastN,lastN);$('st').textContent=`Removed the last ${lastN} imported entries.`;lastN=0;render()};
+$('sort').onclick=()=>{rows.sort((a,b)=>(a.headword_norm||'').localeCompare(b.headword_norm||'')||(a.source||'').localeCompare(b.source||''));render()};
+$('clr').onclick=()=>{if(confirm('Clear the whole table?')){rows=[];lastN=0;render()}};
+
+const q=v=>/[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
+const toCSV=()=>[COLS.join(','),...rows.map(r=>COLS.map(c=>q(c==='headword_norm'?norm(r.headword):(r[c]||''))).join(','))].join('\r\n');
+function parseCSV(s){s=s.replace(/^\ufeff/,'');const out=[];let row=[],f='',inq=false;
+  for(let i=0;i<s.length;i++){const c=s[i];
+    if(inq){if(c==='"'){if(s[i+1]==='"'){f+='"';i++}else inq=false}else f+=c}
+    else if(c==='"')inq=true; else if(c===','){row.push(f);f=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&s[i+1]==='\n')i++;row.push(f);out.push(row);row=[];f=''} else f+=c}
+  if(f||row.length){row.push(f);out.push(row)} return out}
+$('dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+toCSV()],{type:'text/csv;charset=utf-8'}));a.download='glossary.csv';a.click()};
+$('csvin').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const r=new FileReader();
+  r.onload=()=>{const t=parseCSV(r.result),H=t.shift().map(x=>x.trim());
+    const add=t.filter(x=>x.length>1).map(x=>{const o={};COLS.forEach(c=>o[c]='');H.forEach((h,i)=>{if(COLS.includes(h))o[h]=(x[i]||'').trim()});o.headword_norm=norm(o.headword);return o});
+    rows=rows.concat(add);lastN=add.length;render();$('st').textContent=`Opened ${add.length} entries from “${f.name}”.`};
+  r.readAsText(f)};
+render();
+</script>
+</body>
+</html>
